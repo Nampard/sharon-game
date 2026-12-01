@@ -33,6 +33,7 @@ TITLE → LOBBY(참가자 등록) → CALIBRATE(보정, 선택) → COUNTDOWN
   (v ≈ `cam_scale` · (dh/dt) / h², h는 화면 높이 대비 키 — 거리와 상관없이 같은 기준)하고, 기준(보통 1.6m/s)을
   넘으면 구호를 끊고 바로 RED(`red_reason="rush"`, 화면에 "너무 빨리 다가왔어요"). 가려진 프레임은 측정에서 뺀다.
 - RED 시작 때 목소리 폴더의 "멈춰!"(`stop.*`, 없으면 `stop_tts.wav`)를 외친다. 하나도 없으면 기계음 turn.wav.
+  기본 목소리(girl-megaphone)에는 제작자 본인 녹음을 변조한 `stop.wav` 가 저장소에 포함되어 Windows 배포본에서도 나온다.
 - 탈락 표시는 "멈춰"의 빨간 도장과 구분되게 검정 글씨 + 노란 테두리(`CAUTION`)로 바꿨다.
 
 ### 스레드 구조
