@@ -45,8 +45,11 @@ class Game:
         self.state, self.state_since, self.state_until = state, now, now + duration
 
     def to_title(self, now: float) -> None:
+        """처음 화면(설정·난이도)으로. 게임 중에 불러도 남은 소리 이벤트·재확인 예약을 버린다."""
         self.registry.reset()
         self.winner = None
+        self.events.clear()
+        self.snap_at = None
         self._enter(TITLE, now)
 
     def to_lobby(self, now: float) -> None:

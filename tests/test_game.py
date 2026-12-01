@@ -171,3 +171,15 @@ def test_save_config_keeps_user_keys(tmp_path):
     save_config(cfg, p)
     data = json.loads(p.read_text(encoding="utf-8"))
     assert data["device"] == "mps" and data["voice"] == "철수" and data["camera_index"] == 1
+
+
+def test_to_title_from_red_resets_everything():
+    g = new_game()
+    t = to_red(g, [person(1, 200), person(2, 600)])
+    g.to_title(t + 0.5)
+    assert g.state == "TITLE" and g.registry.players == [] and not g.registry.locked
+    g.update(t + 10)                       # 처음 화면에서는 시간이 흘러도 게임이 진행되지 않음
+    assert g.state == "TITLE" and g.pop_events() == []
+    g.to_lobby(t + 11)                     # 다시 시작할 수 있음
+    g.on_detection([person(1, 200)], t + 11)
+    assert g.start(t + 11)

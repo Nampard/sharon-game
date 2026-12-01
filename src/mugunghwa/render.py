@@ -317,10 +317,10 @@ class Renderer:
         s.blit(o, band)
         if n:
             self.text(s, f"카메라에 {n}명이 보입니다. 서로 간격을 두고 서 주세요.", 34, HANJI, topleft=(28, H - 106))
-            self.text(s, f"스페이스를 누르면 이 {n}명으로 시작합니다.", 24, GOLD, topleft=(30, H - 56), shadow=False)
+            self.text(s, f"스페이스를 누르면 이 {n}명으로 시작합니다.   ESC 처음 화면", 24, GOLD, topleft=(30, H - 56), shadow=False)
         else:
             self.text(s, "카메라 앞에 서 주세요. 아직 아무도 보이지 않습니다.", 34, HANJI, topleft=(28, H - 106))
-            self.text(s, "몸 전체가 화면에 들어오면 번호가 붙습니다.", 24, DIM, topleft=(30, H - 56), shadow=False)
+            self.text(s, "몸 전체가 화면에 들어오면 번호가 붙습니다.   ESC 처음 화면", 24, DIM, topleft=(30, H - 56), shadow=False)
 
     def _countdown(self, s, game, W, H, now):
         n = max(1, int(game.state_until - now) + 1)
@@ -352,7 +352,8 @@ class Renderer:
                 w, h = img.get_width() + 2 * (40 // 3), img.get_height() + 2 * (40 // 6)
                 self.tag(s, f"{pl.number}번", 40, (x - w // 2, y + h // 2), bg=bg)
                 self.text(s, "통과" if pl.status == FINISHED else "생존", 18, DIM, center=(x, y + 52), shadow=False)
-        self.text(s, "스페이스를 누르면 다시 시작합니다", 24, HANJI, center=(cx, H - 60), shadow=False)
+        self.text(s, "스페이스를 누르면 다시 시작합니다   ESC를 누르면 처음 화면(설정·난이도)으로", 24, HANJI,
+                  center=(cx, H - 60), shadow=False)
 
     def _settings(self, s, menu, W, H):
         """오른쪽 패널에 설정 목록, 왼쪽에는 선택한 카메라 화면이 그대로 보인다."""

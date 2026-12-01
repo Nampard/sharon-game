@@ -22,7 +22,7 @@ tools/dotnet.sh run --project tools/voicefx                  # NAudio(C#) 목소
 
 설정은 실행 폴더의 `config.json` (예시: `config.example.json`, 필드는 `src/mugunghwa/config.py` 의 `GameConfig`). 게임 안 설정 화면(제목에서 S)이 카메라·목소리·난이도·제한 시간을 바꾸고 이 파일에 저장한다(ADR-0008).
 
-키는 `keys.py` 로 스캔코드(물리 위치) 기준 판별 — 한글 자판에서도 동작. 게임 중 키: SPACE 메뉴 진행/확정, 게임 중(GREEN/RED)에는 SPACE·Enter(`win_key`)가 승리 버튼, 1/2/3/4 난이도(쉬움/보통/어려움/지옥), `+`/`-` 임계값 조정, D 디버그, F11 전체화면.
+키는 `keys.py` 로 스캔코드(물리 위치) 기준 판별 — 한글 자판에서도 동작. 게임 중 키: SPACE 메뉴 진행/확정, 게임 중(GREEN/RED)에는 SPACE·Enter(`win_key`)가 승리 버튼, 1/2/3/4 난이도(쉬움/보통/어려움/지옥), `+`/`-` 임계값 조정, D 디버그, F11 전체화면, ESC 처음 화면으로(등록·결과 화면은 한 번, 게임 중엔 2초 안에 두 번, 처음 화면에선 종료 — `Game.to_title` 이 남은 이벤트도 버림). 시작 시 저장된 카메라가 없으면 한 번만 0번으로 대체(`Camera._fallback_ok`), 설정에서 직접 고른 번호는 대체하지 않음.
 
 ## 아키텍처
 

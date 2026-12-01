@@ -23,6 +23,7 @@ from .paths import user_dir
 from .render import Renderer
 from .settings import SettingsMenu
 
+HOME_CONFIRM_S = 2.0  # 게임 중 ESC 두 번 사이 허용 시간
 DIFF_KEYS = {"1": "easy", "2": "normal", "3": "hard", "4": "hell"}
 
 
@@ -94,12 +95,14 @@ def run() -> None:
     detector.start()
 
     clock = pygame.time.Clock()
+    home_confirm_until = 0.0  # 게임 중 ESC를 한 번 누른 뒤 두 번째를 기다리는 시각
     det_seq = 0
     debug = cfg.debug
     running = True
     while running:
         now = time.monotonic()
         camera.try_open(now)
+        cfg.camera_index = camera.index  # 시작할 때 0번으로 대체됐으면 설정에도 반영
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
                 running = False
@@ -110,7 +113,14 @@ def run() -> None:
                 elif keys.matches(ev, "s") and game.state == TITLE:
                     settings.show()
                 elif keys.matches(ev, "escape"):
-                    running = False
+                    if game.state == TITLE:
+                        running = False
+                    elif game.state in (LOBBY, RESULT) or now < home_confirm_until:
+                        audio.stop_chant()  # 처음 화면(설정·난이도)으로
+                        game.to_title(now)
+                        home_confirm_until = 0.0
+                    else:
+                        home_confirm_until = now + HOME_CONFIRM_S  # 게임 중엔 실수 방지로 한 번 더
                 elif keys.matches(ev, "f11"):
                     pygame.display.toggle_fullscreen()
                 elif keys.matches(ev, *win_keys) and game.state not in (TITLE, LOBBY, RESULT):
@@ -152,6 +162,10 @@ def run() -> None:
                 audio.stop_chant()
 
         status = camera.error or detector.error
+        if status is None and camera.notice and game.state == TITLE:
+            status = camera.notice
+        if now < home_confirm_until and game.state not in (TITLE, LOBBY, RESULT):
+            status = "ESC를 한 번 더 누르면 처음 화면으로 돌아갑니다"
         if status is None and not detector.ready:
             status = "인식 모델 불러오는 중..."
         if status is None and audio.enabled and not audio.voices and game.state == TITLE:

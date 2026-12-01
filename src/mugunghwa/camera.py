@@ -38,6 +38,8 @@ class Camera:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._last_try = -1e9
+        self.notice: str | None = None   # 처음 화면에 보여 줄 안내 (예: 0번으로 대체)
+        self._fallback_ok = index != 0   # 시작할 때 저장된 카메라가 없으면 한 번만 0번으로 대체
 
     @property
     def running(self) -> bool:
@@ -51,6 +53,13 @@ class Camera:
         cap = open_camera(self.index, self.width, self.height)
         if not cap.isOpened():
             cap.release()
+            if self._fallback_ok:
+                # 저장된 카메라(예: 아이폰)가 지금 없으면 경고를 반복하지 않고 기본 카메라로 바꾼다
+                self._fallback_ok = False
+                self.notice = f"카메라 {self.index}번이 없어 0번 카메라로 바꿨습니다"
+                self.index = 0
+                self._last_try = -1e9
+                return self.try_open(now)
             self.error = f"카메라 {self.index}번을 열 수 없습니다. 연결과 권한을 확인해 주세요."
             return
         self.error = None
@@ -78,6 +87,8 @@ class Camera:
             self._thread.join(timeout=1.0)
         self._thread = None
         self._stop = threading.Event()
+        self._fallback_ok = False  # 설정 화면에서 직접 고른 번호는 대체하지 않는다
+        self.notice = None
         self.index = index
         self.frames.put(None)  # 이전 카메라의 마지막 화면을 지운다
         self._last_try = -1e9
