@@ -2,21 +2,23 @@
 from __future__ import annotations
 
 import random
+from collections import deque
 from dataclasses import dataclass
 from typing import Callable
 
 from .config import GameConfig
 from .model import Person
-from .players import ALIVE, FINISHED, OUT, Player, PlayerRegistry
+from .players import ALIVE, FINISHED, OUT, Player, PlayerRegistry, overlap_ratio
 
 TITLE, LOBBY, COUNTDOWN, GREEN, RED, RESULT = "TITLE", "LOBBY", "COUNTDOWN", "GREEN", "RED", "RESULT"
 
 
 @dataclass
 class Event:
-    kind: str                 # "chant" | "turn" | "shot" | "win" | "beep" | "end"
+    kind: str                 # "chant" | "turn" | "snap" | "shot" | "win" | "beep" | "end"
     player: Player | None = None
     speed: float = 1.0
+    reason: str = ""          # turn: "" | "rush"(너무 빨리 다가와서 돌아봄)
 
 
 class Game:
@@ -35,6 +37,9 @@ class Game:
         self.chant_full = 0.0       # 이번 구호 전체 길이 (끊겨도 원래 길이, 화면 가사 진행용)
         self.cut = False            # 이번 구호가 중간에 끊기는지 (화면에는 미리 알리지 않음)
         self.snap_at: float | None = None  # 돌아선 직후 다시 돌아볼 시각
+        self.red_reason = ""        # 이번 RED가 시작된 이유: "" | "snap" | "rush" (화면 안내용)
+        self.rush_speed = 0.0       # 디버그 표시용: 이번 GREEN에서 측정한 가장 빠른 접근 속도(m/s)
+        self._heights: dict[int, deque] = {}  # 참가자 번호 → 최근 (시각, 키/화면높이)
         self.events: list[Event] = []
         self.last_beep = -1
         self.winner: Player | None = None
@@ -83,17 +88,20 @@ class Game:
         self.snap_at = (now + self.rng.uniform(0.35, 0.7)
                         if from_red and self.rng.random() < rules.snap_chance else None)
         self.round += 1
+        self._heights.clear()
+        self.rush_speed = 0.0
         self._enter(GREEN, now, duration)
         self.events.append(Event("chant", speed=self.speed))
 
-    def _red(self, now: float, snap: bool = False) -> None:
+    def _red(self, now: float, snap: bool = False, reason: str = "") -> None:
         for pl in self.registry.alive:
             pl.judge.reset()
             pl.last_score = None
         rules = self.cfg.rules()
         self.snap_at = None
+        self.red_reason = "snap" if snap else reason
         self._enter(RED, now, self.rng.uniform(rules.red_min_s, rules.red_max_s))
-        self.events.append(Event("snap" if snap else "turn"))
+        self.events.append(Event("snap" if snap else "turn", reason=reason))
 
     def _end(self, now: float) -> None:
         self._enter(RESULT, now)
@@ -110,30 +118,86 @@ class Game:
             return max(0.0, self.cfg.time_limit_s - (self._now - self.game_start))
         return self.cfg.time_limit_s
 
-    def on_detection(self, persons: list[Person], now: float) -> None:
+    def on_detection(self, persons: list[Person], now: float,
+                     frame_size: tuple[int, int] | None = None) -> None:
+        """frame_size=(너비, 높이). 없으면 접근 속도 측정과 '화면 이탈' 탈락을 하지 않는다."""
         self._now = now
         if self.state == LOBBY:
             self.registry.preview(persons, now)
             return
         if self.state not in (COUNTDOWN, GREEN, RED):
             return
+        was_visible = {pl.number: pl.visible for pl in self.registry.players}
         matched = self.registry.update(persons, now)
+        occluded = {pl.number for pl, person in matched
+                    if self._occluded(person, persons)}
+        if self.state == GREEN:
+            self._check_rush(matched, occluded, now, frame_size)
+            return
         if self.state != RED:
             return
         ms = (now - self.state_since) * 1000.0
         for pl, person in matched:
             if pl.status != ALIVE:
                 continue
+            if pl.number in occluded or not was_visible.get(pl.number, True):
+                # 다른 사람에게 가려졌거나 막 다시 잡힌 순간: 박스·관절이 튀므로 판정하지 않고 기준 자세를 새로 잡는다
+                pl.judge.reset()
+                pl.last_score = None
+                continue
             res = pl.judge.update(person.keypoints, person.bbox, ms)
             pl.last_score = res.score
             if res.eliminated:
                 self._shoot(pl, "움직임 감지")
-        if ms >= self.registry.params.grace_ms:
+        if ms >= self.registry.params.grace_ms and frame_size:
             for pl in self.registry.alive:
-                if not pl.visible and (now - pl.last_seen) * 1000.0 > self.cfg.missing_out_ms:
-                    self._shoot(pl, "화면 이탈")
+                gone = (now - pl.last_seen) * 1000.0 > self.cfg.missing_out_ms
+                if not pl.visible and gone and self._at_edge(pl, frame_size):
+                    self._shoot(pl, "화면 이탈")  # 화면 안에서 안 잡히는 것(겹침·흔들림)은 탈락시키지 않는다
         if not self.registry.alive:
             self._end(now)
+
+    def _occluded(self, person: Person, persons: list[Person]) -> bool:
+        return any(overlap_ratio(person.bbox, other.bbox) > self.cfg.occlusion_ratio
+                   for other in persons if other is not person)
+
+    def _at_edge(self, pl: Player, frame_size: tuple[int, int]) -> bool:
+        w = frame_size[0]
+        m = self.cfg.edge_margin * w
+        return pl.bbox[0] <= m or pl.bbox[2] >= w - m
+
+    def _check_rush(self, matched, occluded, now: float, frame_size) -> None:
+        """구호 중 너무 빨리 다가오면 바로 돌아본다. 화면 속 키(h, 화면 높이 비율)가 커지는 속도로
+        실제 접근 속도를 추정: v ≈ cam_scale · (dh/dt) / h²  (멀리서도 가까이서도 같은 기준)."""
+        limit = self.cfg.rules().rush_speed
+        if not limit or not frame_size or now - self.state_since < 0.4:
+            return
+        fh = frame_size[1]
+        for pl, person in matched:
+            if pl.status != ALIVE:
+                continue
+            hist = self._heights.setdefault(pl.number, deque())
+            if pl.number in occluded:
+                hist.clear()  # 가려지면 키가 튀므로 처음부터 다시 잰다
+                continue
+            hist.append((now, person.height / fh))
+            while hist and now - hist[0][0] > 0.8:
+                hist.popleft()
+            if len(hist) < 6 or hist[-1][0] - hist[0][0] < 0.4:
+                continue
+            k = len(hist) // 3
+            t1 = sum(t for t, _ in list(hist)[:k]) / k
+            h1 = sum(h for _, h in list(hist)[:k]) / k
+            t2 = sum(t for t, _ in list(hist)[-k:]) / k
+            h2 = sum(h for _, h in list(hist)[-k:]) / k
+            hm = (h1 + h2) / 2
+            if t2 <= t1 or hm <= 0:
+                continue
+            speed = self.cfg.cam_scale * (h2 - h1) / (t2 - t1) / (hm * hm)
+            self.rush_speed = max(self.rush_speed, speed)
+            if speed > limit:
+                self._red(now, reason="rush")
+                return
 
     def press_button(self, now: float) -> Player | None:
         """승리 버튼: 지금 보이는 생존자 중 카메라에 가장 가까운(가장 큰) 사람이 누른 것으로 본다."""

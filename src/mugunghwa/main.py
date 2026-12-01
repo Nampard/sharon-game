@@ -144,7 +144,8 @@ def run() -> None:
         seq, det = detector.results.get()
         if det is not None and seq != det_seq:
             det_seq = seq
-            game.on_detection(det.persons, now)
+            fh, fw = det.frame.shape[:2]
+            game.on_detection(det.persons, now, (fw, fh))
         game.update(now)
 
         for e in game.pop_events():
@@ -152,7 +153,8 @@ def run() -> None:
                 audio.play_chant(e.speed)
             elif e.kind in ("turn", "snap"):
                 audio.stop_chant()
-                audio.play("turn")
+                if not audio.play_stop():  # "멈춰!" 음성이 없으면 기계음
+                    audio.play("turn")
             elif e.kind == "shot":
                 audio.play("shot")
                 renderer.on_shot(now)

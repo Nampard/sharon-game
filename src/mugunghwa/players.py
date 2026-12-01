@@ -19,6 +19,15 @@ def iou(a: np.ndarray, b: np.ndarray) -> float:
     return float(inter / area) if area > 0 else 0.0
 
 
+def overlap_ratio(a: np.ndarray, b: np.ndarray) -> float:
+    """박스 a의 넓이 중 박스 b와 겹치는 비율 (a가 b에 얼마나 가려졌나)."""
+    x1, y1 = max(a[0], b[0]), max(a[1], b[1])
+    x2, y2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+    area = (a[2] - a[0]) * (a[3] - a[1])
+    return float(inter / area) if area > 0 else 0.0
+
+
 @dataclass
 class Player:
     number: int

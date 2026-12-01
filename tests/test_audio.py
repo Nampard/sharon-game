@@ -87,3 +87,17 @@ def test_no_voices_runs_silently(tmp_path, monkeypatch):
     assert a.prepare_chant(2.0) == 1.5
     a.play_chant(2.0)
     assert a.chant_timing()[0] is None
+
+
+def test_stop_voice_prefers_recording_and_falls_back(voices):
+    import shutil
+    # 철수: 직접 녹음한 stop.wav, robot(기계음): 없음
+    shutil.copy(voices / "voices" / "철수" / "chant.wav", voices / "voices" / "철수" / "stop.wav")
+    a = Audio([1.0], "기계음")
+    assert a.voices["철수"].stop is not None and a.voices["기계음"].stop is None
+    assert a.play_stop()            # 기계음엔 없으니 철수의 '멈춰'를 대신 쓴다
+
+
+def test_no_stop_voice_returns_false(voices):
+    a = Audio([1.0], "철수")
+    assert not a.play_stop()        # 아무 목소리에도 없으면 기계음(turn.wav)으로 대체하도록 False

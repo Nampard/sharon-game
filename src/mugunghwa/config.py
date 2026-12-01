@@ -16,22 +16,25 @@ class Rules:
     fake_chance: float = 0.0    # 구호를 중간에 끊고 갑자기 돌아볼 확률
     snap_chance: float = 0.0    # 돌아선 직후(0.35~0.7초) 다시 홱 돌아볼 확률
     accelerate: bool = False    # 라운드가 지날수록 느린 구호 속도를 제외
+    rush_speed: float = 0.0     # 구호 중 이보다 빨리(m/s 추정) 다가오면 바로 돌아봄 (0이면 끔)
 
 
 # judge: 움직임 판정(ADR-0004), rules: 술래 행동
+# grace_ms 는 "멈춰" 뒤 판정을 시작하기까지의 여유. 2026-12 플레이 피드백("멈춰 뜨자마자 탈락")으로
+# 보통 기준 +0.5초(0.45→0.95초), 다른 단계도 비슷하게 늘렸다. RED 최소 시간도 판정할 틈이 남도록 늘림.
 DIFFICULTIES: dict[str, dict] = {
     "easy": dict(
-        judge=dict(threshold=0.06, center_threshold=0.08, grace_ms=700, confirm_frames=4),
-        rules=Rules(2.0, 4.0)),
+        judge=dict(threshold=0.06, center_threshold=0.08, grace_ms=1200, confirm_frames=4),
+        rules=Rules(2.5, 4.5, rush_speed=2.2)),
     "normal": dict(
-        judge=dict(threshold=0.035, center_threshold=0.05, grace_ms=450, confirm_frames=3),
-        rules=Rules(1.5, 4.5, fake_chance=0.2, snap_chance=0.15, accelerate=True)),
+        judge=dict(threshold=0.035, center_threshold=0.05, grace_ms=950, confirm_frames=3),
+        rules=Rules(2.0, 5.0, fake_chance=0.2, snap_chance=0.15, accelerate=True, rush_speed=1.6)),
     "hard": dict(
-        judge=dict(threshold=0.025, center_threshold=0.04, grace_ms=350, confirm_frames=2),
-        rules=Rules(1.2, 5.0, fake_chance=0.3, snap_chance=0.25, accelerate=True)),
+        judge=dict(threshold=0.025, center_threshold=0.04, grace_ms=750, confirm_frames=2),
+        rules=Rules(1.7, 5.5, fake_chance=0.3, snap_chance=0.25, accelerate=True, rush_speed=1.3)),
     "hell": dict(
-        judge=dict(threshold=0.018, center_threshold=0.03, grace_ms=280, confirm_frames=2),
-        rules=Rules(1.0, 6.0, fake_chance=0.4, snap_chance=0.35, accelerate=True)),
+        judge=dict(threshold=0.018, center_threshold=0.03, grace_ms=600, confirm_frames=2),
+        rules=Rules(1.4, 6.0, fake_chance=0.4, snap_chance=0.35, accelerate=True, rush_speed=1.0)),
 }
 DIFFICULTY_LABELS = {"easy": "쉬움", "normal": "보통", "hard": "어려움", "hell": "지옥"}
 DIFFICULTY_ORDER = ["easy", "normal", "hard", "hell"]
@@ -59,7 +62,10 @@ class GameConfig:
     # 승리 버튼(대형 키보드 스위치)이 보내는 키 이름 — 문자열 하나 또는 목록 (게임 중에만 승리 버튼으로 동작)
     win_key: str | list[str] = field(default_factory=lambda: ["space", "return"])
     button_ends_game: bool = True  # True: 첫 버튼 = 게임 종료, False: 누른 사람만 통과하고 계속
-    missing_out_ms: float = 1500.0  # RED 중 이만큼 안 보이면 이탈 탈락
+    missing_out_ms: float = 2000.0  # RED 중 화면 가장자리로 사라진 채 이만큼 지나면 이탈 탈락
+    edge_margin: float = 0.04       # 마지막 위치가 화면 가장자리에서 이 비율 안이면 '나간 것'으로 본다
+    occlusion_ratio: float = 0.3    # 자기 박스의 이 비율 이상이 다른 사람과 겹치면 가려진 것으로 보고 판정 쉼
+    cam_scale: float = 2.0          # 접근 속도 추정용: 사람 키(m) × 카메라 초점거리(화면 높이 배수)
 
     window_width: int = 1280
     window_height: int = 720

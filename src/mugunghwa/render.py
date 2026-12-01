@@ -1,7 +1,8 @@
 """pygame 화면 그리기. 게임 상태를 읽기만 한다.
 
 디자인 토큰 (2~4m 떨어진 플레이어가 한눈에 읽는 화면):
-- 인주(SEAL) 빨강: 멈춤·탈락. '도장'이 이 화면의 유일한 강한 장식이다.
+- 인주(SEAL) 빨강: 멈춤. '멈춰' 도장이 이 화면의 가장 강한 장식이다.
+- 경고(CAUTION) 노랑 + 먹: 탈락. '멈춰'의 빨강과 헷갈리지 않게 검정 글씨에 노란 테두리 (2026-12 피드백).
 - 단청 초록(PINE): 움직여도 되는 구간. 황(GOLD): 승리. 한지(HANJI): 흰색 대신 쓰는 글자·이름표 색.
 - 색동(SAEKDONG): 술래 인형 소매에서 가져온 줄무늬. 남은 시간 막대로만 쓴다.
 """
@@ -23,6 +24,7 @@ from .players import ALIVE, FINISHED, OUT
 SEAL = (196, 20, 43)
 PINE = (30, 140, 90)
 GOLD = (231, 177, 42)
+CAUTION = (255, 210, 0)
 HANJI = (242, 235, 221)
 INK = (24, 22, 28)
 DIM = (150, 146, 140)
@@ -120,6 +122,21 @@ class Renderer:
         s.set_alpha(alpha)
         surf.blit(s, s.get_rect(center=center))
 
+    def out_mark(self, surf, msg, size, center, angle=-12.0) -> None:
+        """탈락 표시: 검정 글씨에 굵은 노란 테두리 (공사장 경고 표지 느낌)."""
+        font = self.font(size)
+        body = font.render(msg, True, INK)
+        edge = font.render(msg, True, CAUTION)
+        r = max(2, size // 12)
+        s = pygame.Surface((body.get_width() + r * 2, body.get_height() + r * 2), pygame.SRCALPHA)
+        for dx in range(-r, r + 1):
+            for dy in range(-r, r + 1):
+                if dx * dx + dy * dy <= r * r:
+                    s.blit(edge, (r + dx, r + dy))
+        s.blit(body, (r, r))
+        s = pygame.transform.rotozoom(s, angle, 1.0)
+        surf.blit(s, s.get_rect(center=center))
+
     def on_shot(self, now: float) -> None:
         self.flash_until = now + 0.3
         self.shake_until = now + 0.4
@@ -160,7 +177,8 @@ class Renderer:
         if debug and game.state in (GREEN, RED):
             p = game.registry.params
             info = (f"인식 {fps:4.1f}fps   {DIFFICULTY_LABELS[game.cfg.difficulty]}   "
-                    f"기준 {p.threshold:.3f} (+/-)   유예 {p.grace_ms:.0f}ms   마지막 키 {self.last_key}")
+                    f"기준 {p.threshold:.3f} (+/-)   유예 {p.grace_ms:.0f}ms   "
+                    f"접근 {game.rush_speed:.1f}/{game.cfg.rules().rush_speed:.1f}m/s   마지막 키 {self.last_key}")
             self.text(canvas, info, 17, HANJI, topleft=(20, H - 32))
         if status:
             self.tag(canvas, status, 22, (20, H - 44), fg=HANJI, bg=SEAL)
@@ -195,9 +213,9 @@ class Renderer:
                 wash = pygame.Surface(rect.size, pygame.SRCALPHA)
                 wash.fill((20, 18, 24, 120))
                 s.blit(wash, rect)
-                self._brackets(s, rect, SEAL, 4)
-                self.tag(s, f"{pl.number}번", 26, tag_pos, fg=HANJI, bg=SEAL)
-                self.stamp(s, "탈락", max(28, min(64, rect.w // 3)), rect.center, angle=-12)
+                self._brackets(s, rect, CAUTION, 4)
+                self.tag(s, f"{pl.number}번", 26, tag_pos, fg=INK, bg=CAUTION)
+                self.out_mark(s, "탈락", max(32, min(72, rect.w // 3)), rect.center)
                 continue
             if pl.status == FINISHED:
                 self._brackets(s, rect, GOLD, 6)
@@ -242,6 +260,10 @@ class Renderer:
         else:
             k = min(1.0, (now - game.state_since) / 0.12)  # 도장 찍히는 순간: 크게 → 제자리
             self.stamp(s, "멈춰", 76, (W // 2, int(H * 0.13)), angle=-6, scale=1.6 - 0.6 * k)
+            if game.red_reason == "rush":
+                img = self.render("너무 빨리 다가왔어요", 30, HANJI)
+                w = img.get_width() + 2 * 10
+                self.tag(s, "너무 빨리 다가왔어요", 30, (W // 2 - w // 2, int(H * 0.13) + 136), fg=HANJI, bg=SEAL)
 
     def _chant(self, s, game: Game, W, now):
         """구호 가사: 소리에 맞춰 한 글자씩 켜진다. 페이크로 끊기면 그 자리에서 멈춘다."""
@@ -344,7 +366,7 @@ class Renderer:
             r, c = divmod(i, cols)
             x, y = x0 + c * cell + cell // 2, int(H * 0.5) + r * 120
             if pl.status == OUT:
-                self.stamp(s, f"{pl.number}번", 40, (x, y), angle=-8)
+                self.out_mark(s, f"{pl.number}번", 44, (x, y), angle=-8)
                 self.text(s, pl.reason, 18, DIM, center=(x, y + 52), shadow=False)
             else:
                 bg = GOLD if pl.status == FINISHED else HANJI

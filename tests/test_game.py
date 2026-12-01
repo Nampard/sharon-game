@@ -58,9 +58,9 @@ def test_lobby_numbers_left_to_right_and_ignores_newcomers():
 def test_moving_in_red_gets_shot_still_survives():
     g = new_game()
     t = to_red(g, [person(1, 200), person(2, 600)])
-    for i in range(20):
-        now = t + 0.6 + i * 0.07
-        dx = 40 if i > 4 else 0
+    for i in range(40):                    # 쉬움: '멈춰' 뒤 1.2초 유예 + 기준 자세 3프레임 후부터 판정
+        now = t + 0.1 + i * 0.07
+        dx = 40 if now > t + 1.6 else 0
         g.on_detection([person(1, 200), person(2, 600, dx=dx)], now)
     p1, p2 = g.registry.players
     assert p1.status != OUT
@@ -96,14 +96,88 @@ def test_track_id_switch_reconnects():
     assert pl.track_id == 5 and pl.visible
 
 
-def test_leaving_frame_in_red_is_out():
+FRAME = (1280, 720)
+
+
+def test_leaving_frame_at_edge_in_red_is_out():
     g = new_game()
-    t = to_red(g, [person(1, 200), person(2, 600)])
-    g.on_detection([person(1, 200), person(2, 600)], t + 0.6)
-    for i in range(30):
-        g.on_detection([person(1, 200)], t + 0.7 + i * 0.07)
+    t = to_red(g, [person(1, 200), person(2, 1240)])      # 2번은 오른쪽 가장자리
+    g.on_detection([person(1, 200), person(2, 1240)], t + 0.1, FRAME)
+    for i in range(50):
+        g.on_detection([person(1, 200)], t + 0.2 + i * 0.07, FRAME)
     assert g.registry.players[1].status == OUT
     assert g.registry.players[1].reason == "화면 이탈"
+
+
+def test_disappearing_inside_frame_is_not_out():
+    """화면 가운데서 안 잡히는 건(겹침·흔들림) 탈락시키지 않는다."""
+    g = new_game()
+    t = to_red(g, [person(1, 200), person(2, 600)])
+    g.on_detection([person(1, 200), person(2, 600)], t + 0.1, FRAME)
+    for i in range(50):
+        g.on_detection([person(1, 200)], t + 0.2 + i * 0.07, FRAME)
+    assert g.registry.players[1].status != OUT
+    assert not g.registry.players[1].visible
+
+
+def test_occluded_player_is_not_judged():
+    """뒤에 선 사람이 앞사람에게 가려져 박스가 크게 바뀌어도 탈락하지 않는다."""
+    g = new_game()
+    front, back = person(1, 600, h=400), person(2, 640, h=300)
+    t = to_red(g, [front, back])
+    for i in range(40):
+        now = t + 0.1 + i * 0.07
+        hidden = person(2, 640 + (60 if now > t + 1.6 else 0), h=300)  # 가려진 채 박스가 흔들림
+        g.on_detection([person(1, 600, h=400), hidden], now, FRAME)
+    assert g.registry.players[1].status != OUT
+
+
+def test_reappearing_player_gets_new_baseline():
+    """잠깐 안 잡혔다가 다른 자세로 다시 잡혀도 그 순간 차이로 탈락하지 않는다."""
+    g = new_game()
+    t = to_red(g, [person(1, 200), person(2, 600)])
+    for i in range(30):
+        now = t + 0.1 + i * 0.07
+        g.on_detection([person(1, 200), person(2, 600)], now, FRAME)
+    for i in range(5):
+        g.on_detection([person(1, 200)], t + 2.3 + i * 0.07, FRAME)
+    for i in range(10):
+        g.on_detection([person(1, 200), person(2, 600, dx=50)], t + 2.7 + i * 0.07, FRAME)
+    assert g.registry.players[1].status != OUT
+
+
+def walk_in_green(g, speed_px_per_s, frame=FRAME):
+    """GREEN 동안 카메라 쪽으로 걸어오는 사람(박스 키가 커짐)."""
+    g.to_lobby(0)
+    g.on_detection([person(1, 600, h=200)], 0)
+    g.start(0)
+    g.update(1.0)
+    assert g.state == GREEN
+    for i in range(20):
+        now = 1.0 + i * 0.07
+        g.on_detection([person(1, 600, h=200 + speed_px_per_s * (now - 1.0))], now, frame)
+        if g.state != GREEN:
+            break
+
+
+def test_rushing_triggers_early_stop():
+    g = new_game(rules=Rules(3.0, 3.0, rush_speed=1.6))
+    walk_in_green(g, 400)                   # 키 200px→ 초당 +400px: 아주 빠르게 달려옴
+    assert g.state == RED and g.red_reason == "rush"
+    assert any(e.kind == "turn" and e.reason == "rush" for e in g.pop_events())
+
+
+def test_slow_walk_does_not_trigger_early_stop():
+    g = new_game(rules=Rules(3.0, 3.0, rush_speed=1.6))
+    walk_in_green(g, 30)                    # 천천히 다가옴
+    assert g.state == GREEN
+    assert 0 < g.rush_speed < 1.6
+
+
+def test_rush_disabled_without_frame_size():
+    g = new_game(rules=Rules(3.0, 3.0, rush_speed=1.6))
+    walk_in_green(g, 400, frame=None)
+    assert g.state == GREEN
 
 
 def test_time_limit_ends_game():
@@ -117,8 +191,9 @@ def test_time_limit_ends_game():
 def test_all_out_ends_game():
     g = new_game()
     t = to_red(g, [person(1, 200)])
-    for i in range(20):
-        g.on_detection([person(1, 200, dx=60 if i > 4 else 0)], t + 0.6 + i * 0.07)
+    for i in range(40):
+        now = t + 0.1 + i * 0.07
+        g.on_detection([person(1, 200, dx=60 if now > t + 1.6 else 0)], now)
     assert g.state == RESULT
 
 

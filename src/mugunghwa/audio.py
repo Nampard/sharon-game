@@ -19,6 +19,9 @@ from .paths import asset, user_dir
 
 SOUND_FILES = {"shot": "gunshot.wav", "beep": "beep.wav", "turn": "turn.wav"}
 CHANT_NAMES = ("chant.wav", "chant.ogg", "chant.mp3")
+# 술래가 돌아볼 때 외치는 "멈춰!" (목소리 폴더마다 선택). 직접 녹음한 stop.* 이 있으면 그것을,
+# 없으면 stop_tts.wav(macOS 음성으로 만든 것 — Apple 약관 때문에 git 제외)를 쓴다.
+STOP_NAMES = ("stop.wav", "stop.ogg", "stop.mp3", "stop_tts.wav")
 RANDOM_VOICE = "무작위"
 LEAD_S, TAIL_S = 0.05, 0.8  # 말 앞에 남길 여백, 말 끝 뒤에 남길 울림
 
@@ -66,6 +69,16 @@ class Voice:
     speech_start: float = 0.0           # 속도 1.0 기준 초
     speech_end: float = 0.0
     chants: dict[float, pygame.mixer.Sound] = field(default_factory=dict)
+    stop: pygame.mixer.Sound | None = None
+
+
+def _trimmed(path: Path, tail_s: float) -> np.ndarray:
+    """앞 무음은 거의 다 자르고 끝은 tail_s 만큼 남긴 샘플 배열."""
+    arr = pygame.sndarray.array(pygame.mixer.Sound(str(path)))
+    sr = pygame.mixer.get_init()[0]
+    mono = arr.mean(axis=1) if arr.ndim == 2 else arr
+    a, b = speech_bounds(mono, sr)
+    return np.ascontiguousarray(arr[max(0, a - int(LEAD_S * sr)):min(len(arr), b + int(tail_s * sr))])
 
 
 def load_voice(folder: Path, speeds: list[float]) -> Voice:
@@ -85,6 +98,9 @@ def load_voice(folder: Path, speeds: list[float]) -> Voice:
               (a - start) / sr, (b - start) / sr)
     for s in speeds:
         v.chants[s] = pygame.sndarray.make_sound(arr if s == 1.0 else _resample(arr, s))
+    stop_file = next((folder / n for n in STOP_NAMES if (folder / n).exists()), None)
+    if stop_file:
+        v.stop = pygame.sndarray.make_sound(_trimmed(stop_file, 0.4))
     return v
 
 
@@ -156,6 +172,16 @@ class Audio:
             self.chant_channel.play(v.chants[1.0])
         elif name == RANDOM_VOICE and self.voices:
             self.chant_channel.play(self.rng.choice(list(self.voices.values())).chants[1.0])
+
+    def play_stop(self) -> bool:
+        """'멈춰!' 외치기. 지금 목소리에 없으면 다른 목소리의 것을 쓴다. 하나도 없으면 False."""
+        snd = self.current.stop if self.current else None
+        if snd is None:
+            snd = next((v.stop for v in self.voices.values() if v.stop), None)
+        if snd is None:
+            return False
+        self.chant_channel.play(snd)
+        return True
 
     def stop_chant(self) -> None:
         if self.enabled:
