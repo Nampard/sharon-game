@@ -19,6 +19,9 @@ torchvision 네이티브 라이브러리 누락 같은 패키징 문제를 계�
 - 실행: `pythonw -m mugunghwa` (콘솔 창 없음). pythonw는 stdout/stderr가 None이라 패키지 `__init__` 에서 devnull로 연결.
   오류는 `error.log`(`paths.user_dir()`). `config.json`·`voices/` 도 같은 폴더.
 - bat은 UTF-8 + CRLF(`.gitattributes`), 맨 위에서 `chcp 65001` 로 한글 출력.
+- 매 실행 시 Visual C++ 런타임(`System32\vcruntime140_1.dll`, `msvcp140.dll`)을 확인한다. PyTorch DLL이 이것에 의존해
+  없으면 `WinError 126` 으로 켜지지 않는다(2026-12 Windows 10 PC에서 실제 발생). 없으면 동의를 받아
+  `winget install Microsoft.VCRedist.2015+.x64`, winget이 없으면 다운로드 주소를 안내한다.
 
 ## 결과
 

@@ -17,6 +17,8 @@ Python이 없으면 설치할지 물어봅니다. 두 번째부터는 `play.bat`
 
 - "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행** 을 누르면 됩니다. 인터넷에서 받은 bat 파일에 Windows가 붙이는 일반적인 경고입니다.
 - 게임이 켜지지 않으면 같은 폴더에 생기는 `error.log` 를 확인해 주세요.
+- `WinError 126` 이 보이면 **Microsoft Visual C++ 재배포 패키지**가 없는 것입니다 (Windows 10에서 자주 생김).
+  `play.bat` 이 설치할지 물어보며, 직접 설치하려면 [vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe) 를 받아 실행합니다.
 - 지울 때는 폴더를 통째로 지우면 됩니다. 설치한 프로그램이 모두 그 폴더 안에 있습니다.
   (Python을 이 과정에서 새로 설치했다면 그것만 Windows 설정의 앱 목록에서 따로 지웁니다.)
 

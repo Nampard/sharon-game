@@ -6,6 +6,10 @@ setlocal
 cd /d "%~dp0"
 title 무궁화 꽃이 피었습니다
 
+rem 인식 엔진(PyTorch)이 Visual C++ 런타임 DLL을 쓴다. 없으면 WinError 126 으로 게임이 켜지지 않는다.
+call :check_vcredist
+if errorlevel 1 exit /b 1
+
 if exist ".venv\installed.txt" goto run
 
 echo.
@@ -43,6 +47,22 @@ echo  설치가 끝났습니다. 게임을 시작합니다.
 rem pythonw 는 검은 콘솔 창 없이 게임 창만 띄운다. 오류가 나면 이 폴더의 error.log 를 확인한다.
 start "" ".venv\Scripts\pythonw.exe" -m mugunghwa
 exit /b 0
+
+:check_vcredist
+if exist "%SystemRoot%\System32\vcruntime140_1.dll" if exist "%SystemRoot%\System32\msvcp140.dll" exit /b 0
+echo.
+echo  Microsoft Visual C++ 재배포 패키지가 없습니다. 게임의 인식 엔진에 꼭 필요합니다.
+where winget >nul 2>nul
+if errorlevel 1 goto vcredist_manual
+choice /m " Microsoft 라이선스에 동의하고 winget 으로 지금 설치할까요? 관리자 권한 창이 뜨면 허용해 주세요"
+if errorlevel 2 goto vcredist_manual
+winget install -e --id Microsoft.VCRedist.2015+.x64 --accept-package-agreements
+if exist "%SystemRoot%\System32\vcruntime140_1.dll" exit /b 0
+:vcredist_manual
+echo  아래 주소에서 받아 설치한 뒤 play.bat 을 다시 실행해 주세요.
+echo  https://aka.ms/vs/17/release/vc_redist.x64.exe
+pause
+exit /b 1
 
 :find_python
 set "PY="
