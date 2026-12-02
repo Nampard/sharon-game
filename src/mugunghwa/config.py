@@ -20,22 +20,25 @@ class Rules:
 
 
 # judge: 움직임 판정(ADR-0004), rules: 술래 행동
-# grace_ms 는 "멈춰" 뒤 판정을 시작하기까지의 여유. 2026-12 플레이 피드백("멈춰 뜨자마자 탈락")으로
-# 보통 기준 +0.5초(0.45→0.95초), 다른 단계도 비슷하게 늘렸다. RED 최소 시간도 판정할 틈이 남도록 늘림.
+# after_voice_ms: "멈춰!" 목소리가 끝난 뒤 판정을 시작하기까지의 여유 (2026-12 플레이 피드백).
+# 실제 판정 유예 = 목소리 말소리 길이(audio.stop_speech_s, 녹음마다 자동 측정) + after_voice_ms.
+# 쉬움 0.5초, 보통 0.3초, 어려움·지옥은 목소리가 끝나자마자.
 DIFFICULTIES: dict[str, dict] = {
     "easy": dict(
-        judge=dict(threshold=0.06, center_threshold=0.08, grace_ms=1200, confirm_frames=4),
+        judge=dict(threshold=0.06, center_threshold=0.08, after_voice_ms=500, confirm_frames=4),
         rules=Rules(2.5, 4.5, rush_speed=2.2)),
     "normal": dict(
-        judge=dict(threshold=0.035, center_threshold=0.05, grace_ms=950, confirm_frames=3),
+        judge=dict(threshold=0.035, center_threshold=0.05, after_voice_ms=300, confirm_frames=3),
         rules=Rules(2.0, 5.0, fake_chance=0.2, snap_chance=0.15, accelerate=True, rush_speed=1.6)),
     "hard": dict(
-        judge=dict(threshold=0.025, center_threshold=0.04, grace_ms=750, confirm_frames=2),
+        judge=dict(threshold=0.025, center_threshold=0.04, after_voice_ms=0, confirm_frames=2),
         rules=Rules(1.7, 5.5, fake_chance=0.3, snap_chance=0.25, accelerate=True, rush_speed=1.3)),
     "hell": dict(
-        judge=dict(threshold=0.018, center_threshold=0.03, grace_ms=600, confirm_frames=2),
+        judge=dict(threshold=0.018, center_threshold=0.03, after_voice_ms=0, confirm_frames=2),
         rules=Rules(1.4, 6.0, fake_chance=0.4, snap_chance=0.35, accelerate=True, rush_speed=1.0)),
 }
+DEFAULT_STOP_VOICE_S = 0.5  # '멈춰!' 음성이 없거나 아직 모를 때 쓰는 말소리 길이
+
 DIFFICULTY_LABELS = {"easy": "쉬움", "normal": "보통", "hard": "어려움", "hell": "지옥"}
 DIFFICULTY_ORDER = ["easy", "normal", "hard", "hell"]
 
@@ -72,9 +75,11 @@ class GameConfig:
     fullscreen: bool = False
     debug: bool = True
 
-    def judge_params(self) -> JudgeParams:
-        preset = DIFFICULTIES[self.difficulty]["judge"]
-        return JudgeParams(kp_conf=self.kp_conf, smooth_frames=self.smooth_frames, **preset)
+    def judge_params(self, stop_voice_s: float = DEFAULT_STOP_VOICE_S) -> JudgeParams:
+        """판정 기준. 유예(grace_ms) = '멈춰!' 말소리 길이 + 난이도별 after_voice_ms."""
+        preset = dict(DIFFICULTIES[self.difficulty]["judge"])
+        grace = stop_voice_s * 1000.0 + preset.pop("after_voice_ms")
+        return JudgeParams(kp_conf=self.kp_conf, smooth_frames=self.smooth_frames, grace_ms=grace, **preset)
 
     def rules(self) -> Rules:
         return DIFFICULTIES[self.difficulty]["rules"]

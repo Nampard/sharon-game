@@ -84,7 +84,7 @@ def run() -> None:
     cfg.voice = audio.selected  # 저장된 목소리 폴더가 사라졌으면 다른 목소리로 바뀐다
     renderer = Renderer()
     renderer.chant_timing = audio.chant_timing
-    game = Game(cfg, audio.prepare_chant)
+    game = Game(cfg, audio.prepare_chant, stop_voice_s=audio.stop_speech_s)
 
     camera = Camera(cfg.camera_index, cfg.camera_width, cfg.camera_height, cfg.mirror)
     camera.try_open(time.monotonic())

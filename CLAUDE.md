@@ -33,6 +33,7 @@ tools/dotnet.sh run --project tools/voicefx                  # NAudio(C#) 목소
 - `game.py` 의 `Game` 은 상태 머신(TITLE→LOBBY→COUNTDOWN→GREEN⇄RED→RESULT)이며 pygame/카메라에 의존하지 않는다. 시간(`now`)을 인자로 받고, 부수효과는 `Event` 목록(`pop_events()`)으로 내보내며 main.py가 이를 사운드/연출로 바꾼다. GREEN 길이는 구호 오디오 길이(`chant_length(speed)`)로 정해진다.
 - `players.py`: LOBBY에서 보인 track ID만 참가자로 등록(왼쪽부터 번호). 게임 중 새 ID는 무시하되, 참가자 ID가 끊기면 마지막 박스와 IoU/중심거리로 "모르는 ID"를 재연결.
 - `judge.py`(ADR-0004): 참가자별 `MotionJudge`. RED 시작 후 유예 → 기준 자세(평균) → 관절별 이동량/키 중 **두 번째로 큰 값** + 몸 중심 이동량, 연속 N프레임 초과 시 탈락. 순수 numpy라 `tests/` 에서 합성 키포인트로 검증한다.
+- 판정 유예는 "멈춰!" 말소리 길이 + `after_voice_ms`(난이도별): `Game(stop_voice_s=audio.stop_speech_s)` 로 받아 `_red` 에서 `registry.params.grace_ms` 를 매번 갱신. `cfg.judge_params(stop_voice_s)` 기본값은 0.5초.
 - RED 판정은 가려진(`occlusion_ratio`)·막 다시 잡힌 참가자는 건너뛰고 기준 자세를 새로 잡는다. '화면 이탈'은 마지막 위치가 좌우 가장자리일 때만(`edge_margin`, `on_detection` 에 frame_size 필요). GREEN 중 접근 속도(`_check_rush`, `rush_speed`)가 빠르면 바로 RED.
 - 승리 버튼은 누른 사람을 알 수 없으므로 "보이는 생존자 중 bbox가 가장 큰 사람"을 승자로 본다.
 - 난이도 = 판정 기준(`DIFFICULTIES[d]["judge"]` → `JudgeParams`) + 술래 규칙(`["rules"]` → `Rules`: 구호 끊기·재확인·가속·RED 범위·빠른 접근 기준). 게임 로직은 `cfg.rules()` 를 매번 읽는다.

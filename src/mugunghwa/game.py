@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import random
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 from .config import GameConfig
@@ -23,9 +23,11 @@ class Event:
 
 class Game:
     def __init__(self, cfg: GameConfig, prepare_chant: Callable[[float], float],
-                 rng: random.Random | None = None):
+                 rng: random.Random | None = None,
+                 stop_voice_s: Callable[[], float] | None = None):
         self.cfg = cfg
         self.prepare_chant = prepare_chant  # GREEN마다 호출: 목소리를 정하고 구호 길이(초)를 돌려줌
+        self.stop_voice_s = stop_voice_s    # RED마다 호출: 이번 '멈춰!' 말소리 길이(초). 판정은 그 뒤부터
         self.rng = rng or random.Random()
         self.registry = PlayerRegistry(cfg.judge_params())
         self.state = TITLE
@@ -94,7 +96,13 @@ class Game:
         self.events.append(Event("chant", speed=self.speed))
 
     def _red(self, now: float, snap: bool = False, reason: str = "") -> None:
+        # 판정 유예 = '멈춰!' 목소리 길이 + 난이도별 여유. +/- 로 바꾼 임계값 등 나머지는 그대로 둔다
+        voice_s = self.stop_voice_s() if self.stop_voice_s else None
+        if voice_s is not None:
+            grace = self.cfg.judge_params(voice_s).grace_ms
+            self.registry.params = replace(self.registry.params, grace_ms=grace)
         for pl in self.registry.alive:
+            pl.judge.params = self.registry.params
             pl.judge.reset()
             pl.last_score = None
         rules = self.cfg.rules()

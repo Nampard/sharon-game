@@ -258,3 +258,33 @@ def test_to_title_from_red_resets_everything():
     g.to_lobby(t + 11)                     # 다시 시작할 수 있음
     g.on_detection([person(1, 200)], t + 11)
     assert g.start(t + 11)
+
+
+def test_grace_starts_after_stop_voice_ends():
+    """판정 유예 = '멈춰!' 말소리 길이 + 난이도별 여유 (쉬움 0.5 / 보통 0.3 / 어려움·지옥 0초)."""
+    expected = {"easy": 1100, "normal": 900, "hard": 600, "hell": 600}
+    for diff, grace in expected.items():
+        cfg = GameConfig(countdown_s=1, chant_speeds=[1.0], difficulty=diff)
+        g = Game(cfg, prepare_chant=lambda s: 2.0, rng=random.Random(0), stop_voice_s=lambda: 0.6)
+        g.to_lobby(0)
+        g.on_detection([person(1, 200)], 0)
+        g.start(0)
+        g.update(1.0)
+        g.update(g.state_until)            # GREEN 끝 → RED
+        assert g.state == RED
+        assert round(g.registry.params.grace_ms) == grace, diff
+        assert g.registry.players[0].judge.params.grace_ms == g.registry.params.grace_ms
+
+
+def test_threshold_tweak_survives_red_grace_update():
+    """+/- 로 바꾼 임계값은 RED마다 유예를 다시 계산해도 유지된다."""
+    from dataclasses import replace as dc_replace
+    cfg = GameConfig(countdown_s=1, chant_speeds=[1.0], difficulty="normal")
+    g = Game(cfg, prepare_chant=lambda s: 2.0, rng=random.Random(0), stop_voice_s=lambda: 0.6)
+    g.to_lobby(0)
+    g.on_detection([person(1, 200)], 0)
+    g.start(0)
+    g.registry.params = dc_replace(g.registry.params, threshold=0.05)
+    g.update(1.0)
+    g.update(g.state_until)
+    assert g.registry.params.threshold == 0.05
